@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RecoServe — Multi-Model Serving Orchestrator | Meetic</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #8b5cf6;
+            --primary-glow: rgba(139,92,246,0.4);
+            --secondary: #06b6d4;
+            --accent: #f43f5e;
+            --warning: #f59e0b;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bg-dark: #050510;
+            --bg-card: #0d0d1a;
+            --bg-elevated: #161625;
+            --text-primary: #eeeef4;
+            --text-secondary: #8888a0;
+            --text-muted: #55556a;
+            --border: #252540;
+            --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 50%, #10b981 100%);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Sora', sans-serif; background: var(--bg-dark);
+            color: var(--text-primary); min-height: 100vh;
+            background-image:
+                radial-gradient(ellipse at 20% 80%, rgba(139,92,246,0.07) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(6,182,212,0.05) 0%, transparent 50%);
+        }
+        .header {
+            background: linear-gradient(180deg, rgba(139,92,246,0.04) 0%, transparent 100%);
+            border-bottom: 1px solid var(--border); padding: 0.7rem 2rem;
+            position: sticky; top: 0; z-index: 100; backdrop-filter: blur(20px);
+        }
+        .header-content { max-width: 1800px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+        .logo { display: flex; align-items: center; gap: 0.75rem; }
+        .logo-icon {
+            width: 44px; height: 44px; background: var(--gradient);
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            font-size: 1.3rem; position: relative;
+        }
+        .logo-icon::after { content:''; position:absolute; inset:-2px; background:var(--gradient); border-radius:14px; z-index:-1; opacity:0.5; filter:blur(8px); }
+        .logo-text { font-size: 1.4rem; font-weight: 800; background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo-subtitle { font-size: 0.58rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 3px; font-weight: 500; }
+        .header-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+        .badge { background: var(--bg-card); border: 1px solid var(--border); padding: 0.3rem 0.65rem; border-radius: 6px; font-size: 0.62rem; color: var(--text-secondary); font-family: 'Fira Code', monospace; }
+        .badge.live { background: rgba(139,92,246,0.15); border-color: var(--primary); color: var(--primary); }
+        .badge.live::before { content:''; display:inline-block; width:6px; height:6px; background:var(--primary); border-radius:50%; margin-right:5px; animation:livePulse 1.5s ease-in-out infinite; }
+        @keyframes livePulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+
+        .main { max-width: 1800px; margin: 0 auto; padding: 1.2rem 2rem; }
+        .hero { text-align: center; margin-bottom: 1.2rem; }
+        .hero h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: 0.3rem; background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .hero p { color: var(--text-secondary); font-size: 0.95rem; }
+
+        .workspace { display: grid; grid-template-columns: 1fr 380px; gap: 1.2rem; }
+        @media (max-width: 1300px) { .workspace { grid-template-columns: 1fr; } }
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+        .card-header { padding: 0.9rem 1.2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: linear-gradient(180deg, rgba(22,22,37,0.6) 0%, transparent 100%); }
+        .card-title { font-size: 0.85rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+        .card-body { padding: 1.2rem; }
+
+        /* Model Cards Grid */
+        .models-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-bottom: 1rem; }
+        @media (max-width: 900px) { .models-grid { grid-template-columns: 1fr 1fr; } }
+        .model-card {
+            background: var(--bg-elevated); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1rem; position: relative; transition: all 0.4s;
+            cursor: pointer;
+        }
+        .model-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+        .model-card.active { border-color: var(--primary); box-shadow: 0 0 30px rgba(139,92,246,0.15); }
+        .model-card.canary { border-color: var(--warning); box-shadow: 0 0 30px rgba(245,158,11,0.15); }
+        .mc-status {
+            position: absolute; top: 0.6rem; right: 0.6rem; width: 10px; height: 10px;
+            border-radius: 50%; background: var(--text-muted);
+        }
+        .mc-status.live { background: var(--success); box-shadow: 0 0 8px rgba(16,185,129,0.6); }
+        .mc-status.canary { background: var(--warning); box-shadow: 0 0 8px rgba(245,158,11,0.6); animation: livePulse 1.5s infinite; }
+        .mc-icon { font-size: 1.8rem; margin-bottom: 0.5rem; }
+        .mc-name { font-size: 0.82rem; font-weight: 700; margin-bottom: 0.15rem; }
+        .mc-version { font-size: 0.62rem; color: var(--text-muted); font-family: 'Fira Code', monospace; margin-bottom: 0.6rem; }
+        .mc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+        .mc-stat { background: var(--bg-dark); border-radius: 6px; padding: 0.4rem; text-align: center; }
+        .mc-stat-val { font-size: 0.85rem; font-weight: 700; font-family: 'Fira Code', monospace; }
+        .mc-stat-label { font-size: 0.5rem; color: var(--text-muted); text-transform: uppercase; }
+        .mc-traffic { margin-top: 0.5rem; }
+        .mc-traffic-label { font-size: 0.58rem; color: var(--text-muted); margin-bottom: 0.2rem; display: flex; justify-content: space-between; }
+        .mc-traffic-bar { height: 4px; background: var(--bg-dark); border-radius: 2px; overflow: hidden; }
+        .mc-traffic-fill { height: 100%; border-radius: 2px; transition: width 0.5s; }
+
+        /* Controls */
+        .controls { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+        .control-btn {
+            flex: 1; padding: 0.7rem; background: var(--bg-elevated);
+            border: 1px solid var(--border); border-radius: 10px;
+            color: var(--text-primary); font-family: 'Sora', sans-serif;
+            font-size: 0.78rem; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; display: flex; align-items: center;
+            justify-content: center; gap: 0.4rem;
+        }
+        .control-btn:hover { border-color: var(--primary); background: rgba(139,92,246,0.1); }
+        .control-btn.active { border-color: var(--primary); background: rgba(139,92,246,0.2); color: var(--primary); }
+
+        /* Latency Chart */
+        .chart-section { background: var(--bg-elevated); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; }
+        .chart-title { font-size: 0.8rem; font-weight: 600; }
+        .chart-canvas { width: 100%; height: 140px; }
+
+        /* Request Log */
+        .request-log { max-height: 260px; overflow-y: auto; }
+        .req-item {
+            display: flex; gap: 0.6rem; align-items: center; padding: 0.55rem 0.7rem;
+            background: var(--bg-elevated); border-radius: 8px; margin-bottom: 0.35rem;
+            border-left: 3px solid var(--primary); animation: slideIn 0.3s ease; font-size: 0.75rem;
+        }
+        .req-item.canary { border-left-color: var(--warning); }
+        .req-item.slow { border-left-color: var(--danger); }
+        @keyframes slideIn { from{opacity:0;transform:translateX(-8px);} to{opacity:1;transform:translateX(0);} }
+        .req-model { font-weight: 600; min-width: 80px; }
+        .req-user { color: var(--text-secondary); flex: 1; }
+        .req-latency { font-family: 'Fira Code', monospace; font-weight: 600; font-size: 0.7rem; }
+
+        /* Sidebar */
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+        /* A/B Panel */
+        .ab-panel { background: var(--bg-elevated); border-radius: 12px; padding: 1rem; }
+        .ab-header { font-size: 0.82rem; font-weight: 700; margin-bottom: 0.8rem; display: flex; align-items: center; gap: 0.4rem; }
+        .ab-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.6rem; padding: 0.6rem; background: var(--bg-dark); border-radius: 8px; }
+        .ab-color { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+        .ab-name { font-size: 0.75rem; font-weight: 600; flex: 1; }
+        .ab-metric { font-size: 0.8rem; font-weight: 700; font-family: 'Fira Code', monospace; }
+
+        /* Infra Status */
+        .infra-section { background: var(--bg-elevated); border-radius: 12px; padding: 1rem; }
+        .infra-item { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(37,37,64,0.5); }
+        .infra-item:last-child { border-bottom: none; }
+        .infra-label { font-size: 0.72rem; color: var(--text-secondary); }
+        .infra-value { font-size: 0.72rem; font-family: 'Fira Code', monospace; font-weight: 600; }
+
+        /* Feature Store */
+        .feature-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; }
+        .feature-item {
+            background: var(--bg-dark); border-radius: 8px; padding: 0.6rem; text-align: center;
+        }
+        .feature-name { font-size: 0.62rem; color: var(--text-muted); margin-bottom: 0.15rem; }
+        .feature-val { font-size: 0.9rem; font-weight: 700; font-family: 'Fira Code', monospace; color: var(--secondary); }
+
+        /* Processing Overlay */
+        .processing-overlay { position:fixed; inset:0; background:rgba(5,5,16,0.97); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:1000; }
+        .processing-overlay.active { display:flex; }
+        .orbit-anim { width:100px; height:100px; position:relative; margin-bottom:1.5rem; }
+        .orbit-ring { position:absolute; inset:0; border:2px solid transparent; border-radius:50%; }
+        .orbit-ring:nth-child(1) { border-top-color:var(--primary); animation:spin 1.5s linear infinite; }
+        .orbit-ring:nth-child(2) { inset:12px; border-right-color:var(--secondary); animation:spin 2s linear infinite reverse; }
+        .orbit-ring:nth-child(3) { inset:24px; border-bottom-color:var(--success); animation:spin 2.5s linear infinite; }
+        .orbit-center { position:absolute; inset:34px; display:flex; align-items:center; justify-content:center; font-size:1.5rem; }
+        @keyframes spin { to{transform:rotate(360deg);} }
+        .processing-text { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+        .processing-stage { font-size:0.8rem; color:var(--text-muted); margin-bottom:1.2rem; font-family:'Fira Code',monospace; }
+        .processing-progress { width:260px; height:4px; background:var(--bg-elevated); border-radius:3px; overflow:hidden; }
+        .processing-bar { height:100%; background:var(--gradient); width:0%; transition:width 0.3s; }
+
+        .toast { position:fixed; bottom:1.5rem; right:1.5rem; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:0.8rem 1.2rem; display:flex; align-items:center; gap:0.6rem; box-shadow:0 15px 50px rgba(0,0,0,0.6); transform:translateY(100px); opacity:0; transition:all 0.4s cubic-bezier(0.4,0,0.2,1); z-index:1000; }
+        .toast.show { transform:translateY(0); opacity:1; }
+        .toast-title { font-size:0.8rem; font-weight:600; }
+        .toast-message { font-size:0.65rem; color:var(--text-muted); }
+
+        ::-webkit-scrollbar { width:5px; }
+        ::-webkit-scrollbar-track { background:var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🎯</div>
+                <div>
+                    <div class="logo-text">RecoServe</div>
+                    <div class="logo-subtitle">Meetic Multi-Model Serving</div>
+                </div>
+            </div>
+            <div class="header-badges">
+                <span class="badge live">● Live</span>
+                <span class="badge">Vertex AI Endpoints</span>
+                <span class="badge">A/B Canary</span>
+                <span class="badge">BigQuery Feature Store</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>🎯 Multi-Model Recommendation Serving</h1>
+            <p>A/B deploy, canary rollout & monitor matching models across Meetic, Match, OurTime — 20+ countries at scale</p>
+        </div>
+
+        <div class="workspace">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">🚀 Model Fleet</h3>
+                    <span style="font-size:0.68rem;color:var(--text-muted);font-family:'Fira Code';" id="fleetStatus">IDLE</span>
+                </div>
+                <div class="card-body">
+                    <div class="models-grid" id="modelsGrid">
+                        <div class="model-card" id="mc-collab" onclick="selectModel('collab')">
+                            <div class="mc-status" id="mcs-collab"></div>
+                            <div class="mc-icon">🤝</div>
+                            <div class="mc-name">CollabFilter</div>
+                            <div class="mc-version">v4.1 • TF Serving</div>
+                            <div class="mc-stats">
+                                <div class="mc-stat"><div class="mc-stat-val" style="color:var(--primary);" id="collab-lat">—</div><div class="mc-stat-label">p95 ms</div></div>
+                                <div class="mc-stat"><div class="mc-stat-val" style="color:var(--success);" id="collab-rps">—</div><div class="mc-stat-label">RPS</div></div>
+                            </div>
+                            <div class="mc-traffic">
+                                <div class="mc-traffic-label"><span>Traffic</span><span id="collab-traffic">0%</span></div>
+                                <div class="mc-traffic-bar"><div class="mc-traffic-fill" id="collab-bar" style="width:0%;background:var(--primary);"></div></div>
+                            </div>
+                        </div>
+                        <div class="model-card" id="mc-deep" onclick="selectModel('deep')">
+                            <div class="mc-status" id="mcs-deep"></div>
+                            <div class="mc-icon">🧠</div>
+                            <div class="mc-name">DeepMatch</div>
+                            <div class="mc-version">v2.3 • PyTorch</div>
+                            <div class="mc-stats">
+                                <div class="mc-stat"><div class="mc-stat-val" style="color:var(--primary);" id="deep-lat">—</div><div class="mc-stat-label">p95 ms</div></div>
+                                <div class="mc-stat"><div class="mc-stat-val" style="color:var(--success);" id="deep-rps">—</div><div class="mc-stat-label">RPS</div></div>
+                            </div>
+                            <div class="mc-traffic">
+                                <div class="mc-traffic-label"><span>Traffic</span><span id="deep-traffic">0%</span></div>
+                                <div class="mc-traffic-bar"><div class="mc-traffic-fill" id="deep-bar" style="width:0%;background:var(--secondary);"></div></div>
+                            </div>
+                        </div>
+                        <div class="model-card" id="mc-hybrid" onclick="selectModel('hybrid')">
+                            <div class="mc-status" id="mcs-hybrid"></div>
+                            <div class="mc-icon">⚡</div>
+                            <div class="mc-name">HybridReco</div>
+                            <div class="mc-version">v1.0-canary • ONNX</div>
+                            <div class="mc-stats">
+                                <div class="mc-stat"><div class="mc-stat-val" style="color:var(--primary);" id="hybrid-lat">—</div><div class="mc-stat-label">p95 ms</div></div>
+                                <div class="mc-stat"><div class="mc-stat-val" style="color:var(--success);" id="hybrid-rps">—</div><div class="mc-stat-label">RPS</div></div>
+                            </div>
+                            <div class="mc-traffic">
+                                <div class="mc-traffic-label"><span>Traffic (canary)</span><span id="hybrid-traffic">0%</span></div>
+                                <div class="mc-traffic-bar"><div class="mc-traffic-fill" id="hybrid-bar" style="width:0%;background:var(--warning);"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="controls">
+                        <button class="control-btn" id="startBtn" onclick="toggleServing()">
+                            <span id="startIcon">▶️</span><span id="startText">Start Serving</span>
+                        </button>
+                        <button class="control-btn" onclick="resetServing()">🔄 Reset</button>
+                        <button class="control-btn" onclick="promoteCanary()">🚀 Promote Canary</button>
+                        <button class="control-btn" onclick="rollbackCanary()">⏪ Rollback</button>
+                    </div>
+
+                    <div class="chart-section">
+                        <div class="chart-header">
+                            <span class="chart-title">📈 Latency Distribution (ms)</span>
+                            <span style="font-size:0.65rem;color:var(--text-muted);font-family:'Fira Code';" id="avgLatency">avg: —</span>
+                        </div>
+                        <canvas class="chart-canvas" id="latencyCanvas"></canvas>
+                    </div>
+
+                    <div class="card" style="border:none;">
+                        <div class="card-header"><h3 class="card-title">📋 Request Log</h3>
+                            <span style="font-size:0.62rem;color:var(--text-muted);" id="reqCount">0 requests</span>
+                        </div>
+                        <div class="card-body" style="padding:0.8rem;">
+                            <div class="request-log" id="requestLog">
+                                <div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:2rem;">Start serving to see requests</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">🧪 A/B Test Results</h3></div>
+                    <div class="card-body">
+                        <div class="ab-panel">
+                            <div class="ab-header">📊 Match Rate (Click-Through)</div>
+                            <div class="ab-row">
+                                <div class="ab-color" style="background:var(--primary);"></div>
+                                <span class="ab-name">CollabFilter</span>
+                                <span class="ab-metric" id="ab-collab" style="color:var(--primary);">—</span>
+                            </div>
+                            <div class="ab-row">
+                                <div class="ab-color" style="background:var(--secondary);"></div>
+                                <span class="ab-name">DeepMatch</span>
+                                <span class="ab-metric" id="ab-deep" style="color:var(--secondary);">—</span>
+                            </div>
+                            <div class="ab-row">
+                                <div class="ab-color" style="background:var(--warning);"></div>
+                                <span class="ab-name">HybridReco (canary)</span>
+                                <span class="ab-metric" id="ab-hybrid" style="color:var(--warning);">—</span>
+                            </div>
+                            <div style="margin-top:0.8rem;padding-top:0.6rem;border-top:1px solid var(--border);">
+                                <div class="ab-header">💬 Conversation Rate</div>
+                                <div class="ab-row">
+                                    <div class="ab-color" style="background:var(--primary);"></div>
+                                    <span class="ab-name">CollabFilter</span>
+                                    <span class="ab-metric" id="conv-collab" style="color:var(--primary);">—</span>
+                                </div>
+                                <div class="ab-row">
+                                    <div class="ab-color" style="background:var(--secondary);"></div>
+                                    <span class="ab-name">DeepMatch</span>
+                                    <span class="ab-metric" id="conv-deep" style="color:var(--secondary);">—</span>
+                                </div>
+                                <div class="ab-row">
+                                    <div class="ab-color" style="background:var(--warning);"></div>
+                                    <span class="ab-name">HybridReco</span>
+                                    <span class="ab-metric" id="conv-hybrid" style="color:var(--warning);">—</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">🗄️ Feature Store</h3></div>
+                    <div class="card-body">
+                        <div class="feature-grid">
+                            <div class="feature-item"><div class="feature-name">User Embeddings</div><div class="feature-val" id="fs-users">—</div></div>
+                            <div class="feature-item"><div class="feature-name">Item Embeddings</div><div class="feature-val" id="fs-items">—</div></div>
+                            <div class="feature-item"><div class="feature-name">BQ Freshness</div><div class="feature-val" id="fs-fresh">—</div></div>
+                            <div class="feature-item"><div class="feature-name">Cache Hit Rate</div><div class="feature-val" id="fs-cache">—</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">☁️ Infrastructure</h3></div>
+                    <div class="card-body">
+                        <div class="infra-section">
+                            <div class="infra-item"><span class="infra-label">Cloud Run Instances</span><span class="infra-value" id="infra-cr" style="color:var(--success);">—</span></div>
+                            <div class="infra-item"><span class="infra-label">Vertex Endpoints</span><span class="infra-value" id="infra-ve" style="color:var(--secondary);">—</span></div>
+                            <div class="infra-item"><span class="infra-label">GPU (T4) Util</span><span class="infra-value" id="infra-gpu" style="color:var(--warning);">—</span></div>
+                            <div class="infra-item"><span class="infra-label">Memory</span><span class="infra-value" id="infra-mem" style="color:var(--accent);">—</span></div>
+                            <div class="infra-item"><span class="infra-label">Region</span><span class="infra-value" style="color:var(--text-secondary);">europe-west1</span></div>
+                            <div class="infra-item"><span class="infra-label">Autoscale</span><span class="infra-value" style="color:var(--success);">ENABLED</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="processing-overlay" id="processingOverlay">
+        <div class="orbit-anim">
+            <div class="orbit-ring"></div><div class="orbit-ring"></div><div class="orbit-ring"></div>
+            <div class="orbit-center">🎯</div>
+        </div>
+        <div class="processing-text">Deploying Model Fleet...</div>
+        <div class="processing-stage" id="processingStage">Loading model artifacts...</div>
+        <div class="processing-progress"><div class="processing-bar" id="processingBar"></div></div>
+    </div>
+
+    <div class="toast" id="toast">
+        <span style="font-size:1.2rem;">✅</span>
+        <div><div class="toast-title" id="toastTitle">Success</div><div class="toast-message" id="toastMessage">...</div></div>
+    </div>
+
+    <script>
+        let running = false, interval = null, totalReqs = 0;
+        let latencyData = { collab: [], deep: [], hybrid: [] };
+        const canvas = document.getElementById('latencyCanvas');
+        const ctx = canvas.getContext('2d');
+        const users = ['user_fr_8821','user_de_4410','user_es_7753','user_nl_2290','user_it_6601','user_uk_1134','user_be_9920','user_pt_5543'];
+        let trafficSplit = { collab: 50, deep: 40, hybrid: 10 };
+
+        function toggleServing() { running ? stopServing() : startServing(); }
+
+        function startServing() {
+            const overlay = document.getElementById('processingOverlay');
+            const bar = document.getElementById('processingBar');
+            const stage = document.getElementById('processingStage');
+            overlay.classList.add('active');
+            const stages = ['Loading model artifacts...','Deploying CollabFilter to Vertex AI...','Deploying DeepMatch endpoint...','Setting up HybridReco canary...','Configuring A/B traffic split...','Warming inference cache...','Fleet ready — serving live...'];
+            let p = 0, si = 0;
+            const iv = setInterval(() => {
+                p += Math.random() * 18 + 8; if (p > 100) p = 100;
+                bar.style.width = p + '%';
+                const ns = Math.floor((p / 100) * stages.length);
+                if (ns !== si && ns < stages.length) { si = ns; stage.textContent = stages[si]; }
+                if (p >= 100) { clearInterval(iv); setTimeout(() => { overlay.classList.remove('active'); beginServing(); }, 300); }
+            }, 90);
+        }
+
+        function beginServing() {
+            running = true;
+            document.getElementById('startIcon').textContent = '⏸️';
+            document.getElementById('startText').textContent = 'Pause';
+            document.getElementById('startBtn').classList.add('active');
+            document.getElementById('fleetStatus').textContent = 'SERVING';
+            document.getElementById('fleetStatus').style.color = 'var(--success)';
+
+            ['collab','deep'].forEach(m => { document.getElementById('mcs-'+m).classList.add('live'); document.getElementById('mc-'+m).classList.add('active'); });
+            document.getElementById('mcs-hybrid').classList.add('canary');
+            document.getElementById('mc-hybrid').classList.add('canary');
+
+            document.getElementById('infra-cr').textContent = '6 / 6';
+            document.getElementById('infra-ve').textContent = '3 active';
+            document.getElementById('fs-users').textContent = '2.4M';
+            document.getElementById('fs-items').textContent = '1.8M';
+            document.getElementById('fs-fresh').textContent = '< 5min';
+            document.getElementById('fs-cache').textContent = '94.2%';
+
+            interval = setInterval(() => {
+                serveRequest();
+                updateInfra();
+                updateAB();
+            }, 300);
+
+            showToast('Fleet Deployed', '3 models serving with A/B split');
+        }
+
+        function stopServing() {
+            running = false;
+            document.getElementById('startIcon').textContent = '▶️';
+            document.getElementById('startText').textContent = 'Resume';
+            document.getElementById('startBtn').classList.remove('active');
+            document.getElementById('fleetStatus').textContent = 'PAUSED';
+            document.getElementById('fleetStatus').style.color = 'var(--warning)';
+            if (interval) clearInterval(interval);
+        }
+
+        function serveRequest() {
+            totalReqs++;
+            document.getElementById('reqCount').textContent = totalReqs + ' requests';
+
+            const r = Math.random() * 100;
+            let model, color;
+            if (r < trafficSplit.collab) { model = 'collab'; color = 'var(--primary)'; }
+            else if (r < trafficSplit.collab + trafficSplit.deep) { model = 'deep'; color = 'var(--secondary)'; }
+            else { model = 'hybrid'; color = 'var(--warning)'; }
+
+            const baseLat = model === 'collab' ? 25 : model === 'deep' ? 45 : 35;
+            const lat = Math.floor(baseLat + Math.random() * 30);
+            latencyData[model].push(lat);
+            if (latencyData[model].length > 40) latencyData[model].shift();
+
+            document.getElementById(model + '-lat').textContent = lat;
+            document.getElementById(model + '-rps').textContent = Math.floor(200 + Math.random() * 100);
+            document.getElementById(model + '-traffic').textContent = trafficSplit[model] + '%';
+            document.getElementById(model + '-bar').style.width = trafficSplit[model] + '%';
+
+            const user = users[Math.floor(Math.random() * users.length)];
+            const log = document.getElementById('requestLog');
+            if (totalReqs === 1) log.innerHTML = '';
+            const el = document.createElement('div');
+            const cls = model === 'hybrid' ? 'canary' : lat > 65 ? 'slow' : '';
+            el.className = 'req-item ' + cls;
+            const names = { collab: 'CollabFilter', deep: 'DeepMatch', hybrid: 'HybridReco' };
+            el.innerHTML = `<span class="req-model" style="color:${color};">${names[model]}</span><span class="req-user">${user} → 12 profiles</span><span class="req-latency" style="color:${lat>65?'var(--danger)':''}">${lat}ms</span>`;
+            log.insertBefore(el, log.firstChild);
+            if (log.children.length > 25) log.lastChild.remove();
+
+            const allLats = [...latencyData.collab, ...latencyData.deep, ...latencyData.hybrid];
+            const avg = allLats.length ? (allLats.reduce((a,b)=>a+b,0)/allLats.length).toFixed(1) : '—';
+            document.getElementById('avgLatency').textContent = 'avg: ' + avg + 'ms';
+
+            drawLatency();
+        }
+
+        function drawLatency() {
+            const w = canvas.width = canvas.offsetWidth * 2;
+            const h = canvas.height = canvas.offsetHeight * 2;
+            ctx.clearRect(0, 0, w, h);
+
+            const colors = { collab: 'rgba(139,92,246,0.8)', deep: 'rgba(6,182,212,0.8)', hybrid: 'rgba(245,158,11,0.8)' };
+            const fills = { collab: 'rgba(139,92,246,0.1)', deep: 'rgba(6,182,212,0.1)', hybrid: 'rgba(245,158,11,0.1)' };
+
+            Object.keys(latencyData).forEach(model => {
+                const data = latencyData[model];
+                if (data.length < 2) return;
+                const step = w / 39;
+                ctx.beginPath(); ctx.strokeStyle = colors[model]; ctx.lineWidth = 2;
+                data.forEach((v, i) => {
+                    const x = i * step; const y = h - (v / 100) * h;
+                    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+                ctx.lineTo((data.length - 1) * step, h); ctx.lineTo(0, h); ctx.closePath();
+                ctx.fillStyle = fills[model]; ctx.fill();
+            });
+        }
+
+        function updateInfra() {
+            document.getElementById('infra-gpu').textContent = Math.floor(40 + Math.random() * 35) + '%';
+            document.getElementById('infra-mem').textContent = (3.2 + Math.random() * 1.5).toFixed(1) + ' GB';
+        }
+
+        function updateAB() {
+            const base = { collab: 12.4, deep: 14.1, hybrid: 15.8 };
+            const convBase = { collab: 6.2, deep: 7.5, hybrid: 8.1 };
+            Object.keys(base).forEach(m => {
+                document.getElementById('ab-' + m).textContent = (base[m] + (Math.random() - 0.5) * 2).toFixed(1) + '%';
+                document.getElementById('conv-' + m).textContent = (convBase[m] + (Math.random() - 0.5) * 1).toFixed(1) + '%';
+            });
+        }
+
+        function promoteCanary() {
+            if (!running) { showToast('⚠️ Not Running', 'Start serving first'); return; }
+            trafficSplit = { collab: 30, deep: 30, hybrid: 40 };
+            document.getElementById('mc-hybrid').classList.remove('canary');
+            document.getElementById('mc-hybrid').classList.add('active');
+            document.getElementById('mcs-hybrid').classList.remove('canary');
+            document.getElementById('mcs-hybrid').classList.add('live');
+            showToast('🚀 Canary Promoted', 'HybridReco → 40% traffic');
+        }
+
+        function rollbackCanary() {
+            if (!running) { showToast('⚠️ Not Running', 'Start serving first'); return; }
+            trafficSplit = { collab: 50, deep: 45, hybrid: 5 };
+            document.getElementById('mc-hybrid').classList.add('canary');
+            document.getElementById('mc-hybrid').classList.remove('active');
+            document.getElementById('mcs-hybrid').classList.add('canary');
+            document.getElementById('mcs-hybrid').classList.remove('live');
+            showToast('⏪ Rollback', 'HybridReco → 5% traffic');
+        }
+
+        function selectModel(m) {
+            showToast('Selected: ' + m, 'Viewing detailed metrics');
+        }
+
+        function resetServing() {
+            stopServing(); totalReqs = 0;
+            latencyData = { collab: [], deep: [], hybrid: [] };
+            trafficSplit = { collab: 50, deep: 40, hybrid: 10 };
+            document.getElementById('reqCount').textContent = '0 requests';
+            document.getElementById('fleetStatus').textContent = 'IDLE';
+            document.getElementById('fleetStatus').style.color = 'var(--text-muted)';
+            document.getElementById('requestLog').innerHTML = '<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:2rem;">Start serving to see requests</div>';
+            ['collab','deep','hybrid'].forEach(m => {
+                document.getElementById('mc-'+m).classList.remove('active','canary');
+                document.getElementById('mcs-'+m).classList.remove('live','canary');
+                document.getElementById(m+'-lat').textContent = '—';
+                document.getElementById(m+'-rps').textContent = '—';
+                document.getElementById(m+'-traffic').textContent = '0%';
+                document.getElementById(m+'-bar').style.width = '0%';
+                document.getElementById('ab-'+m).textContent = '—';
+                document.getElementById('conv-'+m).textContent = '—';
+            });
+            ['infra-cr','infra-ve','infra-gpu','infra-mem','fs-users','fs-items','fs-fresh','fs-cache'].forEach(id => document.getElementById(id).textContent = '—');
+            document.getElementById('avgLatency').textContent = 'avg: —';
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            showToast('Reset', 'All serving data cleared');
+        }
+
+        function showToast(t, m) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastTitle').textContent = t;
+            document.getElementById('toastMessage').textContent = m;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+    </script>
+</body>
+</html>
